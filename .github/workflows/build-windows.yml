@@ -1,1 +1,56 @@
+name: Build Windows EXE
 
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Generate Windows runner
+        run: flutter create --platforms=windows --project-name tavrynexo_stockly --org com.tavrynexo .
+
+      - name: Apply app icon
+        shell: pwsh
+        run: Copy-Item app_icon.ico windows/runner/resources/app_icon.ico -Force
+
+      - name: Set window title
+        shell: pwsh
+        run: |
+          $f = "windows/runner/main.cpp"
+          (Get-Content $f -Raw) -replace 'L"tavrynexo_stockly"', 'L"Tavrynexo Stockly"' | Set-Content $f -Encoding UTF8
+
+      - name: Remove default test
+        shell: pwsh
+        run: if (Test-Path test) { Remove-Item test -Recurse -Force }
+
+      - run: flutter pub get
+
+      - name: Build
+        run: flutter build windows --release
+
+      - name: Zip portable app
+        shell: pwsh
+        run: Compress-Archive -Path build\windows\x64\runner\Release\* -DestinationPath Tavrynexo_Stockly_Portable.zip
+
+      - name: Build installer (single setup EXE)
+        shell: pwsh
+        run: |
+          choco install innosetup -y --no-progress
+          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" windows_installer.iss
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Tavrynexo_Stockly_Windows
+          path: |
+            installer_out/Tavrynexo_Stockly_Setup.exe
+            Tavrynexo_Stockly_Portable.zip
